@@ -1,4 +1,3 @@
-
 import { useState, useEffect, useRef } from 'react'
 import { supabase, adminAuthClient, toInternalEmail } from './supabaseClient'
 import html2pdf from 'html2pdf.js'
@@ -14,7 +13,7 @@ export default function App() {
   const [wires, setWires] = useState([])
   const [subIds, setSubIds] = useState([])
   const [watermark, setWatermark] = useState('NEHRI TAAR CERTIFIED')
-  const [tab, setTab] = useState('inbox') // inbox | compose | oversight | admin | password
+  const [tab, setTab] = useState('inbox')
 
   // Login states
   const [loginId, setLoginId] = useState('')
@@ -65,7 +64,6 @@ export default function App() {
     const subordinateList = (subs || []).map(s => s.sub_id)
     setSubIds(subordinateList)
 
-    // Fetch all canal wires (ordered newest first)
     const { data: allWires } = await supabase
       .from('canal_wires')
       .select('*')
@@ -134,34 +132,36 @@ export default function App() {
   const downloadPDF = (wire) => {
     setPdfWire(wire)
     setTimeout(async () => {
-      const element = pdfRef.current
-      const fileName = `${wire.serial_no.replace('/', '_')}.pdf`
-      const opt = {
-        margin: 12,
-        filename: fileName,
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-      }
+      try {
+        const element = pdfRef.current
+        const fileName = `${wire.serial_no.replace('/', '_')}.pdf`
+        const opt = {
+          margin: 12,
+          filename: fileName,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        }
 
-      if (Capacitor.isNativePlatform()) {
-        const pdfBase64 = await html2pdf().set(opt).from(element).outputPdf('datauristring')
-        const base64Data = pdfBase64.split(',')[1]
-        const saved = await Filesystem.writeFile({
-          path: fileName,
-          data: base64Data,
-          directory: Directory.Cache
-        })
-        await Share.share({
-          title: fileName,
-          url: saved.uri
-        })
-      } else {
-        await html2pdf().set(opt).from(element).save()
+        if (Capacitor.isNativePlatform()) {
+          const pdfBase64 = await html2pdf().set(opt).from(element).outputPdf('datauristring')
+          const base64Data = pdfBase64.split(',')[1]
+          const saved = await Filesystem.writeFile({
+            path: fileName,
+            data: base64Data,
+            directory: Directory.Cache
+          })
+          await Share.share({
+            title: fileName,
+            url: saved.uri
+          })
+        } else {
+          await html2pdf().set(opt).from(element).save()
+        }
+      } finally {
+        setPdfWire(null)
       }
-      setPdfWire(null)
     }, 200)
-  }
   }
 
   const formatTimestamp = (iso) => {
@@ -170,7 +170,6 @@ export default function App() {
       d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })
   }
 
-  // ---------------- LOGIN SCREEN ----------------
   if (!session || !me) {
     return (
       <div style={styles.loginWrap}>
@@ -205,12 +204,10 @@ export default function App() {
     )
   }
 
-  // Filter wires for My Box (Sent, To, or Copy)
   const myWires = wires.filter(w =>
     w.sender_id === me.id || w.to_ids.includes(me.id) || w.copy_ids.includes(me.id)
   )
 
-  // Filter wires for Subordinate Oversight (Any wire where sender, to, or copy is in my subtree)
   const oversightWires = wires.filter(w => {
     const involved = [w.sender_id, ...w.to_ids, ...w.copy_ids]
     const inMyTree = involved.some(id => subIds.includes(id))
@@ -227,7 +224,6 @@ export default function App() {
 
   return (
     <div style={{ maxWidth: 920, margin: '0 auto', padding: 12 }}>
-      {/* TOP HEADER */}
       <div style={styles.headerBar}>
         <div>
           <strong style={{ fontSize: 18 }}>ਨਹਿਰੀ ਤਾਰ (Nehri Taar)</strong>
@@ -238,7 +234,6 @@ export default function App() {
         <button onClick={() => supabase.auth.signOut()} style={styles.logoutBtn}>Logout</button>
       </div>
 
-      {/* NAVIGATION TABS */}
       <div style={styles.navRow}>
         <button style={tab === 'inbox' ? styles.tabActive : styles.tabBtn} onClick={() => setTab('inbox')}>
           My Wires ({myWires.length})
@@ -261,17 +256,14 @@ export default function App() {
         )}
       </div>
 
-      {/* TAB 1: MY WIRES */}
       {tab === 'inbox' && (
         <WireList wires={myWires} staffById={staffById} formatTimestamp={formatTimestamp} onDownload={downloadPDF} meId={me.id} />
       )}
 
-      {/* TAB 2: COMPOSE NEHRI TAAR */}
       {tab === 'compose' && (
         <div style={styles.card}>
           <h3>Send Official Canal Wire (ਨਹਿਰੀ ਤਾਰ ਭੇਜੋ)</h3>
           <form onSubmit={handleSendWire} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {/* TO FIELD */}
             <div>
               <label style={styles.label}>ਵੱਲ (To — Search by Name, HRMS ID, Mobile, Designation, Division):</label>
               <div style={styles.chipWrap}>
@@ -295,7 +287,6 @@ export default function App() {
               ))}
             </div>
 
-            {/* COPY FIELD */}
             <div>
               <label style={styles.label}>ਕਾਪੀ (Copy / CC — Optional):</label>
               <div style={styles.chipWrap}>
@@ -319,7 +310,6 @@ export default function App() {
               ))}
             </div>
 
-            {/* MESSAGE BODY */}
             <div>
               <label style={styles.label}>ਵੇਰਵਾ (Matter / Message Body — Punjabi or English):</label>
               <textarea
@@ -339,7 +329,6 @@ export default function App() {
         </div>
       )}
 
-      {/* TAB 3: SUBORDINATE OVERSIGHT */}
       {tab === 'oversight' && (
         <div>
           <div style={{ ...styles.card, marginBottom: 12, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -360,10 +349,8 @@ export default function App() {
         </div>
       )}
 
-      {/* TAB 4: CHANGE PASSWORD */}
       {tab === 'password' && <ChangePasswordCard />}
 
-      {/* TAB 5: ADMIN PANEL */}
       {tab === 'admin' && me.is_admin && (
         <AdminPanel
           divisions={divisions}
@@ -373,14 +360,12 @@ export default function App() {
         />
       )}
 
-      {/* HIDDEN OFFICIAL PDF TEMPLATE (Renders matching your screenshot + watermark) */}
       {pdfWire && (
         <div style={{ position: 'fixed', left: '-9999px', top: 0 }}>
           <div ref={pdfRef} style={{
             width: '190mm', minHeight: '260mm', padding: '18mm', background: '#fff',
             color: '#000', position: 'relative', fontFamily: "'Noto Sans Gurmukhi', sans-serif", fontSize: '14pt'
           }}>
-            {/* DIAGONAL WATERMARK */}
             <div style={{
               position: 'absolute', top: '42%', left: '10%', right: '10%', textAlign: 'center',
               transform: 'rotate(-32deg)', fontSize: '36pt', fontWeight: 'bold',
@@ -500,14 +485,9 @@ function ChangePasswordCard() {
 }
 
 function AdminPanel({ divisions, allStaff, watermark, onRefresh }) {
-  // Division Form
   const [divName, setDivName] = useState('')
   const [divCode, setDivCode] = useState('')
-
-  // Watermark Form
   const [wmText, setWmText] = useState(watermark)
-
-  // Staff Creation Form
   const [loginId, setLoginId] = useState('')
   const [pass, setPass] = useState('')
   const [fullName, setFullName] = useState('')
@@ -559,7 +539,6 @@ function AdminPanel({ divisions, allStaff, watermark, onRefresh }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* WATERMARK SETTING */}
       <div style={styles.card}>
         <h3>1. PDF Watermark Setting</h3>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -568,7 +547,6 @@ function AdminPanel({ divisions, allStaff, watermark, onRefresh }) {
         </div>
       </div>
 
-      {/* ADD DIVISION */}
       <div style={styles.card}>
         <h3>2. Create Division & Serial Code</h3>
         <form onSubmit={addDivision} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -578,7 +556,6 @@ function AdminPanel({ divisions, allStaff, watermark, onRefresh }) {
         </form>
       </div>
 
-      {/* CREATE STAFF & MAP HIERARCHY */}
       <div style={styles.card}>
         <h3>3. Create Staff ID, Designation & Hierarchy Mapping</h3>
         <form onSubmit={createStaff} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
