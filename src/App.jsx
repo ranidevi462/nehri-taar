@@ -1,6 +1,10 @@
+
 import { useState, useEffect, useRef } from 'react'
 import { supabase, adminAuthClient, toInternalEmail } from './supabaseClient'
 import html2pdf from 'html2pdf.js'
+import { Capacitor } from '@capacitor/core'
+import { Filesystem, Directory } from '@capacitor/filesystem'
+import { Share } from '@capacitor/share'
 
 export default function App() {
   const [session, setSession] = useState(null)
@@ -127,19 +131,37 @@ export default function App() {
     setSending(false)
   }
 
-  const downloadPDF = (wire) => {
+  cconst downloadPDF = (wire) => {
     setPdfWire(wire)
-    setTimeout(() => {
+    setTimeout(async () => {
       const element = pdfRef.current
+      const fileName = `${wire.serial_no.replace('/', '_')}.pdf`
       const opt = {
         margin: 12,
-        filename: `${wire.serial_no.replace('/', '_')}.pdf`,
+        filename: fileName,
         image: { type: 'jpeg', quality: 0.98 },
         html2canvas: { scale: 2, useCORS: true },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
       }
-      html2pdf().set(opt).from(element).save().then(() => setPdfWire(null))
+
+      if (Capacitor.isNativePlatform()) {
+        const pdfBase64 = await html2pdf().set(opt).from(element).outputPdf('datauristring')
+        const base64Data = pdfBase64.split(',')[1]
+        const saved = await Filesystem.writeFile({
+          path: fileName,
+          data: base64Data,
+          directory: Directory.Cache
+        })
+        await Share.share({
+          title: fileName,
+          url: saved.uri
+        })
+      } else {
+        await html2pdf().set(opt).from(element).save()
+      }
+      setPdfWire(null)
     }, 200)
+  }
   }
 
   const formatTimestamp = (iso) => {
