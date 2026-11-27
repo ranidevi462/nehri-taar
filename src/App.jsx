@@ -131,7 +131,7 @@ export default function App() {
     setSending(false)
   }
 
-  cconst downloadPDF = (wire) => {
+  const downloadPDF = (wire) => {
     setPdfWire(wire)
     setTimeout(async () => {
       const element = pdfRef.current
